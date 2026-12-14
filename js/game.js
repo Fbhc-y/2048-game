@@ -2,6 +2,7 @@
     const SIZE = 4;
     const WIN_VALUE = 2048;
     const BEST_SCORE_KEY = "web-2048-best-score";
+    const SOUND_KEY = "web-2048-sound-on";
 
     const boardElement = document.getElementById("board");
     const scoreElement = document.getElementById("score");
@@ -10,7 +11,123 @@
     const overlayTitle = document.getElementById("overlay-title");
     const overlayMessage = document.getElementById("overlay-message");
     const continueButton = document.getElementById("continue-game");
+    const newGameButton = document.getElementById("new-game");
+    const restartGameButton = document.getElementById("restart-game");
+    const soundToggle = document.getElementById("sound-toggle");
 
+    // ---------- 音频管理器（Web Audio API 程序化合成，零依赖零素材文件）----------
+    const AudioManager = {
+      ctx: null,
+      masterGain: null,
+      isMuted: localStorage.getItem(SOUND_KEY) === "off",
+
+      ensure() {
+        if (!this.ctx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (!Ctx) return false; // 旧浏览器不支持
+          this.ctx = new Ctx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = this.isMuted ? 0 : 0.55;
+          this.masterGain.connect(this.ctx.destination);
+        }
+        // 用户可能在页面加载后才首次交互，此时 Context 可能还处于 suspended
+        if (this.ctx.state === "suspended") {
+          this.ctx.resume();
+        }
+        return true;
+      },
+
+      toggle() {
+        this.isMuted = !this.isMuted;
+        localStorage.setItem(SOUND_KEY, this.isMuted ? "off" : "on");
+        if (this.masterGain) {
+          this.masterGain.gain.setTargetAtTime(this.isMuted ? 0 : 0.55, this.ctx.currentTime, 0.01);
+        }
+        return this.isMuted;
+      },
+
+      // 通用：播放一个振荡器音符
+      tone(freq, duration = 0.15, type = "sine", volume = 0.3) {
+        if (!this.ensure() || this.isMuted) return;
+        const ctx = this.ctx;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.value = freq;
+        // 音量包络：快速 attack + 自然 decay，避免爆音和金属感
+        const now = ctx.currentTime;
+        gain.gain.setValueAtTime(0, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.01);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain).connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      },
+
+      // 扫频音效（滑音）
+      sweep(fromFreq, toFreq, duration = 0.35, type = "sawtooth", volume = 0.25) {
+        if (!this.ensure() || this.isMuted) return;
+        const ctx = this.ctx;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        const now = ctx.currentTime;
+        osc.frequency.setValueAtTime(fromFreq, now);
+        osc.frequency.exponentialRampToValueAtTime(toFreq, now + duration);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain).connect(this.masterGain);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      },
+
+      // 同时弹多个音（和弦）
+      chord(freqs, duration = 0.45, type = "triangle", volume = 0.22) {
+        if (!this.ensure() || this.isMuted) return;
+        freqs.forEach(f => this.tone(f, duration, type, volume));
+      }
+    };
+
+    // 映射表：合并到的值 → 音调（指数增长，值越大调越高，给人"升级"的成就感）
+    const MERGE_PITCH = {
+      4: 300, 8: 360, 16: 430, 32: 510, 64: 610,
+      128: 720, 256: 860, 512: 1020, 1024: 1220, 2048: 1460
+    };
+
+    function playMergeSound(mergedValue) {
+      const base = MERGE_PITCH[mergedValue] || Math.min(1600, 280 * Math.pow(1.18, Math.log2(mergedValue / 2)));
+      AudioManager.tone(base, 0.18, "triangle", 0.35);
+      // 高值合并叠加一个泛音，更丰满
+      if (mergedValue >= 128) {
+        setTimeout(() => AudioManager.tone(base * 1.5, 0.12, "sine", 0.18), 60);
+      }
+    }
+
+    function playMoveSound() {
+      AudioManager.tone(220, 0.06, "square", 0.12);
+    }
+
+    function playNewTileSound() {
+      AudioManager.tone(880, 0.08, "sine", 0.15);
+      setTimeout(() => AudioManager.tone(1320, 0.08, "sine", 0.1), 40);
+    }
+
+    function playWinSound() {
+      // 上行琶音 C5 → E5 → G5 → C6
+      AudioManager.chord([523.25, 659.25, 783.99, 1046.5], 0.55, "triangle", 0.28);
+    }
+
+    function playLoseSound() {
+      // 下行滑音 + 低音垫底
+      AudioManager.sweep(400, 120, 0.55, "sawtooth", 0.22);
+      setTimeout(() => AudioManager.tone(90, 0.5, "sine", 0.18), 40);
+    }
+
+    function playButtonSound() {
+      AudioManager.tone(660, 0.05, "square", 0.15);
+    }
+
+    // ---------- 游戏状态 ----------
     let board = [];
     let score = 0;
     let bestScore = Number.parseInt(localStorage.getItem(BEST_SCORE_KEY), 10) || 0;
@@ -19,6 +136,7 @@
     let newTiles = new Set();
     let mergedTiles = new Set();
     let touchStart = null;
+    let lastMergeValue = 0; // 记录本轮最大合并值，用于音效
 
     function startGame() {
       board = Array.from({ length: SIZE }, () => Array(SIZE).fill(0));
@@ -27,10 +145,13 @@
       gameOver = false;
       newTiles.clear();
       mergedTiles.clear();
+      lastMergeValue = 0;
+      boardElement.classList.remove("celebrate", "gameover", "moved");
       overlay.classList.add("hidden");
       addRandomTile();
       addRandomTile();
       render();
+      AudioManager.ensure();
     }
 
     function addRandomTile() {
@@ -79,10 +200,13 @@
     function move(direction) {
       if (gameOver || !overlay.classList.contains("hidden")) return;
 
+      AudioManager.ensure();
+
       const previousBoard = board.flat().join(",");
       let gained = 0;
       newTiles.clear();
       mergedTiles.clear();
+      lastMergeValue = 0;
 
       for (let line = 0; line < SIZE; line++) {
         const values = [];
@@ -93,6 +217,9 @@
 
         const collapsed = collapseLine(values);
         gained += collapsed.gained;
+        if (collapsed.gained > 0) {
+          lastMergeValue = Math.max(lastMergeValue, collapsed.result[collapsed.mergedOffsets[collapsed.mergedOffsets.length - 1]]);
+        }
 
         for (let offset = 0; offset < SIZE; offset++) {
           const [row, column] = getPosition(line, offset, direction);
@@ -103,23 +230,46 @@
         }
       }
 
-      if (previousBoard === board.flat().join(",")) return;
+      const boardChanged = previousBoard !== board.flat().join(",");
+      if (!boardChanged) return;
 
       addRandomTile();
+      const hadMerge = gained > 0;
       score += gained;
       if (score > bestScore) {
         bestScore = score;
         localStorage.setItem(BEST_SCORE_KEY, String(bestScore));
       }
 
+      render();
+
+      // 动画 + 音效反馈
+      if (hadMerge) {
+        playMergeSound(lastMergeValue || 4);
+        // 分数卡片弹跳
+        scoreElement.classList.remove("bump");
+        // 强制重排让动画重新触发
+        void scoreElement.offsetWidth;
+        scoreElement.classList.add("bump");
+      } else {
+        playMoveSound();
+        boardElement.classList.remove("moved");
+        void boardElement.offsetWidth;
+        boardElement.classList.add("moved");
+      }
+      playNewTileSound();
+
       const justWon = !won && board.flat().some(value => value >= WIN_VALUE);
       if (justWon) won = true;
       gameOver = !hasAvailableMoves();
 
-      render();
       if (justWon) {
+        boardElement.classList.add("celebrate");
+        playWinSound();
         showOverlay("win");
       } else if (gameOver) {
+        boardElement.classList.add("gameover");
+        playLoseSound();
         showOverlay("lose");
       }
     }
@@ -186,6 +336,7 @@
     });
 
     boardElement.addEventListener("pointerdown", event => {
+      AudioManager.ensure();
       if (event.pointerType === "mouse" && event.button !== 0) return;
       touchStart = { x: event.clientX, y: event.clientY, id: event.pointerId };
       boardElement.setPointerCapture(event.pointerId);
@@ -209,8 +360,42 @@
       touchStart = null;
     });
 
-    document.getElementById("new-game").addEventListener("click", startGame);
-    document.getElementById("restart-game").addEventListener("click", startGame);
-    continueButton.addEventListener("click", () => overlay.classList.add("hidden"));
+    // 首次用户手势时解锁 AudioContext（兼容严格的浏览器自动播放策略）
+    function unlockAudio() {
+      AudioManager.ensure();
+      document.removeEventListener("click", unlockAudio);
+      document.removeEventListener("keydown", unlockAudio);
+      document.removeEventListener("pointerdown", unlockAudio);
+    }
+    document.addEventListener("click", unlockAudio, { once: true });
+    document.addEventListener("keydown", unlockAudio, { once: true });
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
+
+    newGameButton.addEventListener("click", () => {
+      playButtonSound();
+      startGame();
+    });
+    restartGameButton.addEventListener("click", () => {
+      playButtonSound();
+      startGame();
+    });
+    continueButton.addEventListener("click", () => {
+      playButtonSound();
+      overlay.classList.add("hidden");
+    });
+
+    // 音效开关
+    function syncSoundToggleUI() {
+      soundToggle.classList.toggle("muted", AudioManager.isMuted);
+      soundToggle.setAttribute("aria-pressed", String(!AudioManager.isMuted));
+      soundToggle.textContent = AudioManager.isMuted ? "🔇" : "🔊";
+    }
+    soundToggle.addEventListener("click", () => {
+      AudioManager.ensure();
+      const muted = AudioManager.toggle();
+      if (!muted) playButtonSound(); // 打开时给一个确认音
+      syncSoundToggleUI();
+    });
+    syncSoundToggleUI();
 
     startGame();
