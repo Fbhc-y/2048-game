@@ -426,14 +426,31 @@
     const leaderboardPanel = document.getElementById("leaderboard");
     const leaderboardList = document.getElementById("leaderboard-list");
     const leaderboardFoot = document.getElementById("leaderboard-foot");
+    const playerIdentity = document.getElementById("player-identity");
+    const playerName = document.getElementById("player-name");
+    const editNicknameButton = document.getElementById("edit-nickname");
+    const nicknameForm = document.getElementById("nickname-form");
+    const nicknameInput = document.getElementById("nickname-input");
+    const nicknameError = document.getElementById("nickname-error");
 
     function escapeHtml(text) {
       const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
       return String(text).replace(/[&<>"']/g, ch => map[ch]);
     }
 
+    function syncPlayerIdentity() {
+      playerName.textContent = window.Leaderboard.getPlayerName();
+    }
+
+    function showPlayerIdentity() {
+      playerIdentity.classList.remove("hidden");
+      nicknameForm.classList.add("hidden");
+      nicknameError.textContent = "";
+    }
+
     function closeLeaderboard() {
       leaderboardPanel.classList.add("hidden");
+      showPlayerIdentity();
     }
 
     async function openLeaderboard() {
@@ -441,6 +458,8 @@
       leaderboardPanel.classList.remove("hidden");
       leaderboardList.innerHTML = '<li class="leaderboard-empty">加载中…</li>';
       leaderboardFoot.textContent = "";
+      syncPlayerIdentity();
+      showPlayerIdentity();
 
       if (!window.Leaderboard || !window.Leaderboard.enabled) {
         leaderboardList.innerHTML = '<li class="leaderboard-empty">排行榜尚未接入</li>';
@@ -467,9 +486,30 @@
             </li>`)
           .join("");
       }
-      leaderboardFoot.textContent = `你是 ${window.Leaderboard.getPlayerName()}`;
     }
 
+    editNicknameButton.addEventListener("click", () => {
+      nicknameInput.value = window.Leaderboard.getPlayerName();
+      nicknameError.textContent = "";
+      playerIdentity.classList.add("hidden");
+      nicknameForm.classList.remove("hidden");
+      nicknameInput.focus();
+      nicknameInput.select();
+    });
+
+    nicknameForm.addEventListener("submit", event => {
+      event.preventDefault();
+      if (!window.Leaderboard.setPlayerName(nicknameInput.value)) {
+        nicknameError.textContent = "请输入 1–10 个字符的昵称";
+        return;
+      }
+
+      syncPlayerIdentity();
+      showPlayerIdentity();
+      leaderboardFoot.textContent = "昵称已保存，将在下次上传分数时使用";
+    });
+
+    document.getElementById("nickname-cancel").addEventListener("click", showPlayerIdentity);
     document.getElementById("leaderboard-toggle").addEventListener("click", openLeaderboard);
     document.getElementById("leaderboard-close").addEventListener("click", closeLeaderboard);
     leaderboardPanel.addEventListener("click", event => {

@@ -26,6 +26,15 @@
     return name;
   }
 
+  function setPlayerName(name) {
+    const normalized = String(name ?? "").trim();
+    const length = Array.from(normalized).length;
+    if (length < 1 || length > 10) return false;
+
+    localStorage.setItem(NAME_KEY, normalized);
+    return true;
+  }
+
   async function submit(score) {
     if (!enabled) return { ok: false, reason: "disabled" };
     if (!Number.isFinite(score) || score <= 0 || score > 10000000) {
@@ -72,5 +81,5 @@
     }
   }
 
-  window.Leaderboard = { enabled, getPlayerName, submit, fetchTop };
+  window.Leaderboard = { enabled, getPlayerName, setPlayerName, submit, fetchTop };
 })();

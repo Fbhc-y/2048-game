@@ -508,6 +508,91 @@
       font-size: 0.78rem;
     }
 
+    .player-identity {
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #a29689;
+      font-size: 0.82rem;
+    }
+
+    .player-identity strong {
+      color: #776e65;
+    }
+
+    .player-identity.hidden {
+      display: none;
+    }
+
+    .nickname-button,
+    .nickname-save {
+      border: 0;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+    }
+
+    .nickname-button {
+      padding: 4px 6px;
+      color: #8f7a66;
+      background: transparent;
+      text-decoration: underline;
+    }
+
+    .nickname-save {
+      padding: 8px 12px;
+      border-radius: 8px;
+      color: #f9f6f2;
+      background: #8f7a66;
+    }
+
+    .nickname-form {
+      margin-top: 14px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .nickname-form.hidden {
+      display: none;
+    }
+
+    .nickname-form label {
+      color: #a29689;
+      font-size: 0.8rem;
+    }
+
+    .nickname-edit-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .nickname-edit-row input {
+      width: 100%;
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid #d8cbbc;
+      border-radius: 8px;
+      color: #776e65;
+      background: #fffdf8;
+      font: inherit;
+    }
+
+    .nickname-edit-row input:focus {
+      outline: 2px solid #edc22e;
+      outline-offset: 1px;
+    }
+
+    .nickname-error {
+      min-height: 1.2em;
+      margin: 0;
+      color: #c96b4a;
+      font-size: 0.78rem;
+    }
+
     @media (max-width: 420px) {
       body { padding: 20px 12px; }
       .heading { gap: 8px; }

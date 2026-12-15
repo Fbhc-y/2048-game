@@ -67,6 +67,19 @@
       <ol id="leaderboard-list" class="leaderboard-list">
         <li class="leaderboard-empty">加载中…</li>
       </ol>
+      <div id="player-identity" class="player-identity">
+        <span>你的昵称：<strong id="player-name"></strong></span>
+        <button id="edit-nickname" class="nickname-button" type="button">修改</button>
+      </div>
+      <form id="nickname-form" class="nickname-form hidden" novalidate>
+        <label for="nickname-input">新昵称（1–10 个字符）</label>
+        <div class="nickname-edit-row">
+          <input id="nickname-input" type="text" maxlength="10" autocomplete="nickname" required>
+          <button class="nickname-save" type="submit">保存</button>
+          <button id="nickname-cancel" class="nickname-button" type="button">取消</button>
+        </div>
+        <p id="nickname-error" class="nickname-error" aria-live="polite"></p>
+      </form>
       <p id="leaderboard-foot" class="leaderboard-foot"></p>
     </div>
   </section>
