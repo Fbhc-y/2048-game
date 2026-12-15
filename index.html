@@ -27,6 +27,7 @@
         <p>合并相同数字，挑战 <strong>2048</strong>！</p>
         <div class="actions">
           <button id="new-game" class="primary-button" type="button">新游戏</button>
+          <button id="leaderboard-toggle" class="icon-button" type="button" aria-label="排行榜" title="排行榜">🏆</button>
           <button id="sound-toggle" class="speaker-toggle" type="button" aria-label="音效开关" aria-pressed="true" title="音效">🔊</button>
         </div>
       </div>
@@ -38,6 +39,7 @@
         <div>
           <h2 id="overlay-title">游戏结束</h2>
           <p id="overlay-message"></p>
+          <p id="overlay-hint" class="overlay-hint"></p>
           <div class="overlay-actions">
             <button id="continue-game" class="secondary-button" type="button" hidden>继续游戏</button>
             <button id="restart-game" class="primary-button" type="button">再来一局</button>
@@ -56,6 +58,20 @@
     <footer>无需联网 · 最高分自动保存在本机</footer>
   </main>
 
+  <section id="leaderboard" class="leaderboard hidden" aria-label="全球排行榜">
+    <div class="leaderboard-card">
+      <div class="leaderboard-head">
+        <h2>全球排行榜</h2>
+        <button id="leaderboard-close" class="icon-button" type="button" aria-label="关闭排行榜">✕</button>
+      </div>
+      <ol id="leaderboard-list" class="leaderboard-list">
+        <li class="leaderboard-empty">加载中…</li>
+      </ol>
+      <p id="leaderboard-foot" class="leaderboard-foot"></p>
+    </div>
+  </section>
+
+  <script src="./js/leaderboard.js"></script>
   <script src="./js/game.js"></script>
 </body>
 </html>

@@ -11,6 +11,7 @@
     const overlayTitle = document.getElementById("overlay-title");
     const overlayMessage = document.getElementById("overlay-message");
     const continueButton = document.getElementById("continue-game");
+    const overlayHint = document.getElementById("overlay-hint");
     const newGameButton = document.getElementById("new-game");
     const restartGameButton = document.getElementById("restart-game");
     const soundToggle = document.getElementById("sound-toggle");
@@ -148,6 +149,7 @@
       lastMergeValue = 0;
       boardElement.classList.remove("celebrate", "gameover", "moved");
       overlay.classList.add("hidden");
+      overlayHint.textContent = "";
       addRandomTile();
       addRandomTile();
       render();
@@ -267,10 +269,12 @@
         boardElement.classList.add("celebrate");
         playWinSound();
         showOverlay("win");
+        submitScore();
       } else if (gameOver) {
         boardElement.classList.add("gameover");
         playLoseSound();
         showOverlay("lose");
+        submitScore();
       }
     }
 
@@ -320,6 +324,26 @@
         : `本局得分 ${score.toLocaleString("zh-CN")}，再来一次挑战更高分吧！`;
       continueButton.hidden = !isWin || gameOver;
       overlay.classList.remove("hidden");
+    }
+
+    // ---------- 自动上传分数（玩家无需填写任何信息）----------
+    async function submitScore() {
+      if (!window.Leaderboard || !window.Leaderboard.enabled) {
+        overlayHint.textContent = "未连接排行榜，本局分数已保存在本机";
+        return;
+      }
+
+      overlayHint.textContent = "正在上传分数…";
+      const result = await window.Leaderboard.submit(score);
+      if (overlay.classList.contains("hidden")) return; // 面板已关闭就不再更新
+
+      if (result.ok) {
+        overlayHint.textContent = `已上榜（${window.Leaderboard.getPlayerName()}）`;
+      } else if (result.reason === "network") {
+        overlayHint.textContent = "网络异常，本局分数暂未上传";
+      } else {
+        overlayHint.textContent = "分数上传失败，本局分数仍保存在本机";
+      }
     }
 
     const keyDirections = {
@@ -397,5 +421,62 @@
       syncSoundToggleUI();
     });
     syncSoundToggleUI();
+
+    // ---------- 排行榜面板 ----------
+    const leaderboardPanel = document.getElementById("leaderboard");
+    const leaderboardList = document.getElementById("leaderboard-list");
+    const leaderboardFoot = document.getElementById("leaderboard-foot");
+
+    function escapeHtml(text) {
+      const map = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+      return String(text).replace(/[&<>"']/g, ch => map[ch]);
+    }
+
+    function closeLeaderboard() {
+      leaderboardPanel.classList.add("hidden");
+    }
+
+    async function openLeaderboard() {
+      playButtonSound();
+      leaderboardPanel.classList.remove("hidden");
+      leaderboardList.innerHTML = '<li class="leaderboard-empty">加载中…</li>';
+      leaderboardFoot.textContent = "";
+
+      if (!window.Leaderboard || !window.Leaderboard.enabled) {
+        leaderboardList.innerHTML = '<li class="leaderboard-empty">排行榜尚未接入</li>';
+        leaderboardFoot.textContent = "配置好后填入接口地址即可自动启用";
+        return;
+      }
+
+      const { ok, top } = await window.Leaderboard.fetchTop();
+      if (!ok) {
+        leaderboardList.innerHTML = '<li class="leaderboard-empty">排行榜加载失败</li>';
+        leaderboardFoot.textContent = "请检查网络后重试";
+        return;
+      }
+
+      if (top.length === 0) {
+        leaderboardList.innerHTML = '<li class="leaderboard-empty">还没有人上榜，快去玩一局</li>';
+      } else {
+        leaderboardList.innerHTML = top
+          .map((row, index) => `
+            <li class="leaderboard-row">
+              <span class="leaderboard-rank">${index + 1}</span>
+              <span class="leaderboard-name">${escapeHtml(row.name || "匿名玩家")}</span>
+              <span class="leaderboard-score">${Number(row.score).toLocaleString("zh-CN")}</span>
+            </li>`)
+          .join("");
+      }
+      leaderboardFoot.textContent = `你是 ${window.Leaderboard.getPlayerName()}`;
+    }
+
+    document.getElementById("leaderboard-toggle").addEventListener("click", openLeaderboard);
+    document.getElementById("leaderboard-close").addEventListener("click", closeLeaderboard);
+    leaderboardPanel.addEventListener("click", event => {
+      if (event.target === leaderboardPanel) closeLeaderboard();
+    });
+    document.addEventListener("keydown", event => {
+      if (event.key === "Escape") closeLeaderboard();
+    });
 
     startGame();
